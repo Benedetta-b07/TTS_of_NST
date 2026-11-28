@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF sang MP3 Tiếng Việt (Offline TTS)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
+  <div class="mx-auto max-w-2xl px-4 py-10 sm:py-14">
+    <!-- Header -->
+    <header class="mb-8 text-center">
+      <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-1 text-xs font-medium text-indigo-300">
+        <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+        Miễn phí • Edge TTS Tiếng Việt (Neural) • Hỗ trợ Python 3.15
+      </div>
+      <h1 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+        Chuyển PDF sang Sách Nói MP3
+      </h1>
+      <p class="mt-2 text-sm text-slate-400">
+        Kéo thả sách hoặc truyện định dạng <code class="rounded bg-slate-800 px-1.5 py-0.5 text-indigo-300">.pdf</code> để tạo file âm thanh <code class="rounded bg-slate-800 px-1.5 py-0.5 text-indigo-300">.mp3</code> ngay trên máy cá nhân.
+      </p>
+    </header>
+
+    <!-- FFmpeg Warning Banner -->
+    <div id="ffmpegWarning" class="mb-6 hidden rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
+      <div class="font-semibold text-amber-300">Cảnh báo: Chưa phát hiện FFmpeg trên hệ thống</div>
+      <p class="mt-1 text-amber-200/90">
+        Ứng dụng cần FFmpeg để ghép âm thanh và xuất file MP3. Hãy cài đặt (ví dụ: <code class="rounded bg-amber-950/80 px-1.5 py-0.5">winget install Gyan.FFmpeg</code>) rồi khởi động lại server.
+      </p>
+    </div>
+
+    <!-- Main Card -->
+    <main class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl shadow-black/40 backdrop-blur sm:p-8">
+      <!-- Drag & Drop Zone -->
+      <div
+        id="dropZone"
+        class="group relative flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-700 bg-slate-950/60 px-6 py-10 text-center transition-all hover:border-indigo-400 hover:bg-indigo-950/20"
+      >
+        <input id="fileInput" type="file" accept=".pdf,application/pdf" class="hidden" />
+
+        <div class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400 transition-transform group-hover:scale-105">
+          <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+          </svg>
+        </div>
+
+        <p class="text-base font-medium text-slate-200">
+          Kéo &amp; thả file PDF vào đây, hoặc <span class="text-indigo-400 underline underline-offset-2">chọn từ máy</span>
+        </p>
+        <p class="mt-1 text-xs text-slate-400">Chỉ hỗ trợ định dạng .pdf có lớp văn bản tiếng Việt</p>
+      </div>
+
+      <!-- Selected File Info -->
+      <div id="fileInfoCard" class="mt-5 hidden rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-xs font-bold text-rose-400">
+              PDF
+            </div>
+            <div class="min-w-0">
+              <p id="fileName" class="truncate text-sm font-semibold text-white"></p>
+              <p id="fileMeta" class="mt-0.5 text-xs text-slate-400">Đang kiểm tra số trang...</p>
+            </div>
+          </div>
+          <button
+            id="clearFileBtn"
+            type="button"
+            class="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-400 transition hover:bg-slate-800 hover:text-white"
+          >
+            Đổi file
+          </button>
+        </div>
+      </div>
+
+      <!-- Voice Selector -->
+      <div class="mt-6 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <label for="voiceSelect" class="block text-sm font-medium text-slate-200">
+          Giọng đọc tiếng Việt (Edge Neural)
+        </label>
+        <select
+          id="voiceSelect"
+          class="mt-2.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+        >
+          <option value="vi-VN-HoaiMyNeural">Hoài Mỹ (Nữ - vi-VN-HoaiMyNeural)</option>
+          <option value="vi-VN-NamMinhNeural">Nam Minh (Nam - vi-VN-NamMinhNeural)</option>
+        </select>
+      </div>
+
+      <!-- Speed Control -->
+      <div class="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <div class="flex items-center justify-between">
+          <label for="speedSlider" class="text-sm font-medium text-slate-200">
+            Tốc độ đọc
+          </label>
+          <span id="speedValue" class="rounded-md bg-indigo-500/20 px-2.5 py-0.5 text-sm font-semibold text-indigo-300">
+            1.00x
+          </span>
+        </div>
+
+        <input
+          id="speedSlider"
+          type="range"
+          min="0.8"
+          max="1.5"
+          step="0.05"
+          value="1.0"
+          class="mt-3 h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-800 accent-indigo-500"
+        />
+
+        <div class="mt-2 flex items-center justify-between text-xs text-slate-400">
+          <span>0.8x (Chậm)</span>
+          <div class="flex gap-1.5">
+            <button type="button" data-speed="0.85" class="speed-preset rounded bg-slate-800 px-2 py-0.5 hover:bg-slate-700 hover:text-white">0.85x</button>
+            <button type="button" data-speed="1.0" class="speed-preset rounded bg-slate-800 px-2 py-0.5 hover:bg-slate-700 hover:text-white">1.0x</button>
+            <button type="button" data-speed="1.15" class="speed-preset rounded bg-slate-800 px-2 py-0.5 hover:bg-slate-700 hover:text-white">1.15x</button>
+            <button type="button" data-speed="1.3" class="speed-preset rounded bg-slate-800 px-2 py-0.5 hover:bg-slate-700 hover:text-white">1.3x</button>
+          </div>
+          <span>1.5x (Nhanh)</span>
+        </div>
+      </div>
+
+      <!-- Start Button -->
+      <button
+        id="startBtn"
+        type="button"
+        disabled
+        class="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none"
+      >
+        Bắt đầu chuyển đổi
+      </button>
+
+      <!-- Error Alert -->
+      <div id="errorBox" class="mt-5 hidden rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200"></div>
+
+      <!-- Progress Section -->
+      <section id="progressSection" class="mt-6 hidden rounded-xl border border-slate-800 bg-slate-950/70 p-5">
+        <div class="flex items-center justify-between gap-2 text-sm">
+          <span id="statusMessage" class="font-medium text-slate-200">Đang khởi tạo...</span>
+          <span id="percentText" class="font-bold text-indigo-400">0%</span>
+        </div>
+
+        <div class="mt-3 h-3 w-full overflow-hidden rounded-full bg-slate-800">
+          <div
+            id="progressBar"
+            class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-500"
+            style="width: 0%"
+          ></div>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+          <span id="chunkInfo">Đang chuẩn bị...</span>
+          <span>Thời gian ước tính còn lại: <strong id="etaText" class="text-slate-200">--:--</strong></span>
+        </div>
+      </section>
+
+      <!-- Completed Audio Result -->
+      <section id="resultSection" class="mt-6 hidden rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5">
+        <div class="flex items-center gap-2 text-sm font-semibold text-emerald-300">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+          Chuyển đổi thành công!
+        </div>
+        <p id="resultFilename" class="mt-1 text-xs text-emerald-200/80"></p>
+
+        <audio id="audioPlayer" controls class="mt-4 w-full rounded-lg"></audio>
+
+        <div class="mt-4 flex flex-col gap-2.5 sm:flex-row">
+          <a
+            id="downloadBtn"
+            href="#"
+            download
+            class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+          >
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+            </svg>
+            Tải file MP3 về máy
+          </a>
+          <button
+            id="resetBtn"
+            type="button"
+            class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-800"
+          >
+            Chuyển đổi file khác
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="mt-6 text-center text-xs text-slate-500">
+      Hỗ trợ tự động lưu checkpoint khi chạy dài • Xử lý trực tiếp trên ổ đĩa qua FFmpeg
+    </footer>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfoCard = document.getElementById('fileInfoCard');
+    const fileNameEl = document.getElementById('fileName');
+    const fileMetaEl = document.getElementById('fileMeta');
+    const clearFileBtn = document.getElementById('clearFileBtn');
+    const voiceSelect = document.getElementById('voiceSelect');
+    const speedSlider = document.getElementById('speedSlider');
+    const speedValue = document.getElementById('speedValue');
+    const startBtn = document.getElementById('startBtn');
+    const errorBox = document.getElementById('errorBox');
+    const progressSection = document.getElementById('progressSection');
+    const statusMessage = document.getElementById('statusMessage');
+    const percentText = document.getElementById('percentText');
+    const progressBar = document.getElementById('progressBar');
+    const chunkInfo = document.getElementById('chunkInfo');
+    const etaText = document.getElementById('etaText');
+    const resultSection = document.getElementById('resultSection');
+    const resultFilename = document.getElementById('resultFilename');
+    const audioPlayer = document.getElementById('audioPlayer');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const ffmpegWarning = document.getElementById('ffmpegWarning');
+
+    let selectedFile = null;
+    let pollTimer = null;
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.remove('hidden');
+    }
+
+    function hideError() {
+      errorBox.classList.add('hidden');
+      errorBox.textContent = '';
+    }
+
+    function stopPolling() {
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function setControlsLocked(locked) {
+      voiceSelect.disabled = locked;
+      speedSlider.disabled = locked;
+      clearFileBtn.disabled = locked;
+      startBtn.disabled = locked || !selectedFile;
+      dropZone.classList.toggle('pointer-events-none', locked);
+      dropZone.classList.toggle('opacity-60', locked);
+    }
+
+    function resetUI() {
+      stopPolling();
+      selectedFile = null;
+      fileInput.value = '';
+      fileInfoCard.classList.add('hidden');
+      progressSection.classList.add('hidden');
+      resultSection.classList.add('hidden');
+      audioPlayer.pause();
+      audioPlayer.removeAttribute('src');
+      audioPlayer.load();
+      hideError();
+      setControlsLocked(false);
+      startBtn.disabled = true;
+      startBtn.textContent = 'Bắt đầu chuyển đổi';
+    }
+
+    // Check server health (FFmpeg availability)
+    async function checkHealth() {
+      try {
+        const res = await fetch('/api/health');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ffmpeg_available) {
+          ffmpegWarning.classList.remove('hidden');
+        }
+      } catch (_) {
+        // Ignore initial health check errors
+      }
+    }
+    checkHealth();
+
+    // Speed slider & presets
+    function updateSpeedDisplay(val) {
+      const num = parseFloat(val);
+      speedSlider.value = num.toFixed(2);
+      speedValue.textContent = num.toFixed(2) + 'x';
+    }
+
+    speedSlider.addEventListener('input', (e) => updateSpeedDisplay(e.target.value));
+    document.querySelectorAll('.speed-preset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!speedSlider.disabled) updateSpeedDisplay(btn.dataset.speed);
+      });
+    });
+
+    // Handle selected/dropped PDF file
+    async function handleFileSelection(file) {
+      hideError();
+      resultSection.classList.add('hidden');
+      progressSection.classList.add('hidden');
+
+      if (!file || !file.name.toLowerCase().endsWith('.pdf')) {
+        showError('Vui lòng chọn đúng file định dạng .pdf.');
+        return;
+      }
+
+      selectedFile = file;
+      fileNameEl.textContent = file.name;
+      fileMetaEl.textContent = `${formatBytes(file.size)} • Đang đếm số trang...`;
+      fileInfoCard.classList.remove('hidden');
+      startBtn.disabled = true;
+
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch('/api/inspect', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Không thể đọc thông tin file PDF.');
+        }
+        fileMetaEl.textContent = `${formatBytes(data.file_size_bytes)} • Tổng số trang: ${data.total_pages} trang`;
+        startBtn.disabled = false;
+      } catch (err) {
+        showError(err.message);
+        selectedFile = null;
+        fileInfoCard.classList.add('hidden');
+        startBtn.disabled = true;
+      }
+    }
+
+    // Drag & Drop events
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleFileSelection(e.target.files[0]);
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('border-indigo-400', 'bg-indigo-950/30');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('border-indigo-400', 'bg-indigo-950/30');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) {
+        handleFileSelection(files[0]);
+      }
+    });
+
+    clearFileBtn.addEventListener('click', resetUI);
+    resetBtn.addEventListener('click', resetUI);
+
+    // Poll progress every 1 second
+    async function pollProgress(jobId) {
+      try {
+        const res = await fetch(`/api/progress/${encodeURIComponent(jobId)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Không thể lấy tiến độ xử lý.');
+        }
+
+        const pct = Math.max(0, Math.min(100, Number(data.percent || 0)));
+        progressBar.style.width = `${pct}%`;
+        percentText.textContent = `${pct.toFixed(1)}%`;
+        statusMessage.textContent = data.message || 'Đang xử lý...';
+        chunkInfo.textContent = data.current_page_or_chunk || '';
+        etaText.textContent = data.eta || '--:--';
+
+        if (data.status === 'completed') {
+          stopPolling();
+          setControlsLocked(false);
+          startBtn.textContent = 'Bắt đầu chuyển đổi';
+
+          const audioUrl = data.download_url;
+          resultFilename.textContent = `File thành phẩm: ${data.output_filename}`;
+          audioPlayer.src = `${audioUrl}?t=${Date.now()}`;
+          downloadBtn.href = `${audioUrl}?download=1`;
+          downloadBtn.setAttribute('download', data.output_filename || 'audiobook.mp3');
+          resultSection.classList.remove('hidden');
+        } else if (data.status === 'error') {
+          stopPolling();
+          setControlsLocked(false);
+          startBtn.textContent = 'Bắt đầu chuyển đổi';
+          showError(data.error || data.message || 'Đã xảy ra lỗi trong quá trình chuyển đổi.');
+        }
+      } catch (err) {
+        stopPolling();
+        setControlsLocked(false);
+        startBtn.textContent = 'Bắt đầu chuyển đổi';
+        showError(err.message);
+      }
+    }
+
+    // Start conversion
+    startBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      hideError();
+      resultSection.classList.add('hidden');
+      progressSection.classList.remove('hidden');
+      progressBar.style.width = '2%';
+      percentText.textContent = '2.0%';
+      statusMessage.textContent = 'Đang tải file PDF lên server nội bộ...';
+      chunkInfo.textContent = 'Đang khởi tạo...';
+      etaText.textContent = '--:--';
+
+      setControlsLocked(true);
+      startBtn.textContent = 'Đang chuyển đổi...';
+
+      try {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('speed', parseFloat(speedSlider.value).toFixed(2));
+        formData.append('voice', voiceSelect.value);
+
+        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Không thể bắt đầu tác vụ chuyển đổi.');
+        }
+
+        const jobId = data.job_id;
+        await pollProgress(jobId);
+        pollTimer = setInterval(() => pollProgress(jobId), 1000);
+      } catch (err) {
+        setControlsLocked(false);
+        startBtn.textContent = 'Bắt đầu chuyển đổi';
+        progressSection.classList.add('hidden');
+        showError(err.message);
+      }
+    });
+  </script>
+</body>
+</html>
